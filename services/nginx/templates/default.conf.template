@@ -1,0 +1,60 @@
+# Rendered by the nginx image's envsubst at startup (only defined env vars are
+# substituted, so nginx's own $variables are left alone).
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# Docker's embedded DNS, so upstreams are re-resolved when containers restart.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server {
+    listen 80 default_server;
+    server_name _;
+    return 404;
+}
+
+# ---------------------------------------------------------------- OpenEMR ---
+server {
+    listen 80;
+    server_name ${EMR_HOST};
+
+    client_max_body_size 64m;
+
+    location = /nginx-health {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location / {
+        set $openemr http://openemr:80;
+        proxy_pass $openemr;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+}
+
+# ------------------------------------------------------------ Jitsi Meet ---
+server {
+    listen 80;
+    server_name ${MEET_HOST};
+
+    location / {
+        set $jitsi_web http://web:8000;
+        proxy_pass $jitsi_web;
+        proxy_http_version 1.1;
+        # XMPP and bridge-channel websockets
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 900s;
+        proxy_buffering off;
+    }
+}

@@ -1,0 +1,97 @@
+# Scalable Telemedicine Platform: local stack
+#
+#   OpenEMR (records, scheduling, portal)  ->  http://emr.localhost:8088
+#   Jitsi Meet (video consultations)       ->  http://meet.localhost:8088
+#
+# Jitsi's services (web, prosody, jicofo, jvb) come from the pinned upstream
+# compose file in vendor/docker-jitsi-meet; everything else is defined here.
+#
+# First run:   bash scripts/init-env.sh && docker compose up -d --build
+
+name: telemedicine
+
+include:
+  - path: vendor/docker-jitsi-meet/docker-compose.yml
+    project_directory: .
+    env_file: .env
+
+services:
+  mysql:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: ['mariadbd', '--character-set-server=utf8mb4', '--collation-server=utf8mb4_general_ci']
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run scripts/init-env.sh}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [backend]
+
+  openemr:
+    build:
+      context: services/openemr
+    image: telemedicine/openemr:8.5.0-jitsi
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # Consumed by the official image's first-run installer
+      MYSQL_HOST: mysql
+      MYSQL_ROOT_PASS: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${OPENEMR_DB_USER}
+      MYSQL_PASS: ${OPENEMR_DB_PASSWORD}
+      OE_USER: ${OPENEMR_ADMIN_USER}
+      OE_PASS: ${OPENEMR_ADMIN_PASSWORD}
+      # Consumed by oe-module-jitsi-telehealth
+      JITSI_PUBLIC_URL: http://${MEET_HOST}:${PUBLIC_HTTP_PORT}
+      JITSI_JWT_APP_ID: ${JWT_APP_ID}
+      JITSI_JWT_APP_SECRET: ${JWT_APP_SECRET:?run scripts/init-env.sh}
+      JITSI_XMPP_DOMAIN: meet.jitsi
+    volumes:
+      - openemr-sites:/var/www/localhost/htdocs/openemr/sites
+      - openemr-logs:/var/log
+    networks: [backend]
+
+  # Registers the module and the "Video Visit" appointment category once
+  # OpenEMR's installer has created the schema. Exits when done.
+  emr-init:
+    image: mariadb:11.4
+    restart: 'no'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: ['sh', '/init/emr-init.sh']
+    environment:
+      DB_HOST: mysql
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      OPENEMR_ADMIN_USER: ${OPENEMR_ADMIN_USER}
+      PORTAL_URL: http://${EMR_HOST}:${PUBLIC_HTTP_PORT}/portal
+    volumes:
+      - ./services/openemr/init:/init:ro
+    networks: [backend]
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    depends_on: [openemr, web]
+    ports:
+      - '${PUBLIC_HTTP_PORT:-8088}:80'
+    environment:
+      EMR_HOST: ${EMR_HOST}
+      MEET_HOST: ${MEET_HOST}
+    volumes:
+      - ./services/nginx/templates:/etc/nginx/templates:ro
+    networks: [backend, meet.jitsi]
+
+networks:
+  backend:
+
+volumes:
+  mysql-data:
+  openemr-sites:
+  openemr-logs:
