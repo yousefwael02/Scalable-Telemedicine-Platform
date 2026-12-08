@@ -5,3 +5,13 @@ data/
 ansible/credentials/
 ansible/collections/
 ansible/inventories/*/group_vars/all/vault.yml
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+terraform.tfvars.json
+crash.log
+crash.*.log

@@ -1,0 +1,12 @@
+aws_region         = "CHANGE_ME"
+instance_type      = "CHANGE_ME"
+ssh_allowed_cidr   = "CHANGE_ME"
+key_pair_name      = "CHANGE_ME"
+vpc_cidr          = "10.0.0.0/16" # CONFIRM WITH TEAM
+public_subnet_cidr = "10.0.1.0/24" # CONFIRM WITH TEAM
+
+# EC2 root disk size in GB - CONFIRM WITH TEAM
+root_volume_size = 30
+
+# Must be globally unique across AWS
+backup_bucket_name = "CHANGE_ME"
