@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[mysqld]
+bind-address            = {{ mariadb_bind_address }}
+port                    = {{ db_port }}
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_general_ci
+max_connections         = {{ mariadb_max_connections }}
+innodb_buffer_pool_size = {{ mariadb_innodb_buffer_pool_size }}
+innodb_file_per_table   = 1
+# Connections come from fixed IPs; skip reverse DNS lookups
+skip-name-resolve

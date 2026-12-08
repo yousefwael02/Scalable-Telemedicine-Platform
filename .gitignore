@@ -1,2 +1,7 @@
 .env
 data/
+
+# Ansible: generated secrets (keep a safe copy!) and local collections
+ansible/credentials/
+ansible/collections/
+ansible/inventories/*/group_vars/all/vault.yml

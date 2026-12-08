@@ -1,0 +1,11 @@
+---
+# Full deployment: base server setup, database, then the application stack.
+#   ansible-playbook site.yml
+- name: Base server configuration
+  ansible.builtin.import_playbook: common.yml
+
+- name: Database configuration
+  ansible.builtin.import_playbook: database.yml
+
+- name: Telemedicine application
+  ansible.builtin.import_playbook: app.yml

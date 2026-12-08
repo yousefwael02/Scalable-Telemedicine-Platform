@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+# Production overrides, applied on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml ...
+services:
+{% if db_mode != 'container' %}
+  # Database is external ({{ db_mode }}): keep the MariaDB container off.
+  mysql:
+    profiles: [local-db]
+
+{% endif %}
+  openemr:
+{% if db_mode != 'container' %}
+    depends_on: !reset []
+{% endif %}
+    environment:
+      MYSQL_HOST: {{ db_host_effective }}
+      MYSQL_PORT: "{{ db_port }}"
+      MYSQL_ROOT_USER: {{ db_admin_user }}
+      JITSI_PUBLIC_URL: {{ public_scheme }}://{{ meet_host }}
+      JITSI_JOIN_WINDOW_BEFORE_MINUTES: "{{ jitsi_join_window_before_minutes }}"
+      JITSI_JOIN_WINDOW_AFTER_MINUTES: "{{ jitsi_join_window_after_minutes }}"
+
+  emr-init:
+{% if db_mode != 'container' %}
+    depends_on: !reset []
+{% endif %}
+    environment:
+      DB_HOST: {{ db_host_effective }}
+      DB_PORT: "{{ db_port }}"
+      DB_ROOT_USER: {{ db_admin_user }}
+      PORTAL_URL: {{ public_scheme }}://{{ emr_host }}/portal
+
+  nginx:
+    ports: !override
+      - '80:80'
+{% if tls_enabled | bool %}
+      - '443:443'
+{% endif %}
+    volumes: !override
+      - ./deploy/nginx:/etc/nginx/conf.d:ro
+{% if tls_enabled | bool %}
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+{% endif %}

@@ -1,0 +1,28 @@
+---
+# Database configuration, depending on db_mode:
+#   server - installs and hardens MariaDB on the db hosts and creates the
+#            admin account the OpenEMR installer uses
+#   rds    - checks the RDS instance is reachable from the app hosts
+#   container - nothing to do here; MariaDB runs in Docker (see app.yml)
+
+# The db role needs the app hosts' private IPs for grants and firewall rules.
+- name: Gather facts from app hosts
+  hosts: app
+  gather_facts: true
+  tasks: []
+
+- name: Dedicated MariaDB server
+  hosts: db
+  become: true
+  roles:
+    - role: mariadb
+      when: db_mode == 'server'
+
+- name: Check external database connectivity
+  hosts: app
+  become: true
+  tasks:
+    - name: Check the external database
+      ansible.builtin.include_role:
+        name: db_check
+      when: db_mode in ['server', 'rds']

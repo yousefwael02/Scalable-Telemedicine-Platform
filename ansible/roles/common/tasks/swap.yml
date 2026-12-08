@@ -1,0 +1,38 @@
+---
+- name: Check for an existing swap file
+  ansible.builtin.stat:
+    path: /swapfile
+  register: common_swapfile
+
+- name: Create the swap file
+  ansible.builtin.command:
+    cmd: "dd if=/dev/zero of=/swapfile bs=1M count={{ common_swap_size_mb }}"
+  when: not common_swapfile.stat.exists
+  changed_when: true
+
+- name: Restrict swap file permissions
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+    owner: root
+    group: root
+
+- name: Format the swap file
+  ansible.builtin.command:
+    cmd: mkswap /swapfile
+  when: not common_swapfile.stat.exists
+  changed_when: true
+
+- name: Mount swap at boot
+  ansible.posix.mount:
+    src: /swapfile
+    name: none
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Turn swap on
+  ansible.builtin.command:
+    cmd: swapon /swapfile
+  when: not common_swapfile.stat.exists
+  changed_when: true

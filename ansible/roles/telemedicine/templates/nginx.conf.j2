@@ -1,0 +1,88 @@
+# {{ ansible_managed }}
+# Production nginx config (replaces services/nginx/templates on the server).
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# Docker's embedded DNS, so upstreams are re-resolved when containers restart.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location = /nginx-health {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+{% if tls_enabled | bool %}
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+}
+{% else %}
+    location / {
+        return 404;
+    }
+}
+{% endif %}
+
+{% macro listen_block(name) %}
+{% if tls_enabled | bool %}
+    listen 443 ssl;
+    http2 on;
+    server_name {{ name }};
+
+    ssl_certificate     /etc/letsencrypt/live/{{ emr_host }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ emr_host }}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+{% else %}
+    listen 80;
+    server_name {{ name }};
+{% endif %}
+{% endmacro %}
+# ---------------------------------------------------------------- OpenEMR ---
+server {
+{{ listen_block(emr_host) }}
+    client_max_body_size 64m;
+
+    location / {
+        set $openemr http://openemr:80;
+        proxy_pass $openemr;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+}
+
+# ------------------------------------------------------------ Jitsi Meet ---
+server {
+{{ listen_block(meet_host) }}
+    location / {
+        set $jitsi_web http://web:8000;
+        proxy_pass $jitsi_web;
+        proxy_http_version 1.1;
+        # XMPP and bridge-channel websockets
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 900s;
+        proxy_buffering off;
+    }
+}

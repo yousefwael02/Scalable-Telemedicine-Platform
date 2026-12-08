@@ -1,0 +1,32 @@
+---
+# Runs on the app hosts: proves the external database (dedicated server or
+# RDS) accepts the admin account before the OpenEMR installer needs it.
+- name: Install the MySQL Python driver
+  ansible.builtin.apt:
+    name: python3-pymysql
+    state: present
+
+- name: Connect to the database as the admin user
+  ansible.mysql.mysql_info:
+    login_host: "{{ db_host_effective }}"
+    login_port: "{{ db_port }}"
+    login_user: "{{ db_admin_user }}"
+    login_password: "{{ db_admin_password }}"
+    filter: [version, settings]
+  register: db_check_info
+  retries: 10
+  delay: 15
+  until: db_check_info is succeeded
+
+- name: Report the database server
+  ansible.builtin.debug:
+    msg: >-
+      {{ db_mode }} database at {{ db_host_effective }}:{{ db_port }} is
+      {{ db_check_info.version.full }}, character set {{ db_check_info.settings.character_set_server }}
+
+- name: Warn when the server character set is not utf8mb4
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: character_set_server is {{ db_check_info.settings.character_set_server }}.
+      Set it to utf8mb4 (for RDS: in the DB parameter group in Terraform).
+  when: db_check_info.settings.character_set_server != 'utf8mb4'

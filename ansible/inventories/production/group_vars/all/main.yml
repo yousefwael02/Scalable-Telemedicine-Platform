@@ -1,0 +1,77 @@
+---
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+telemedicine_env: production
+server_timezone: UTC
+# ufw firewall on every host. SSH is always allowed; the roles open what they
+# need (app: 80/443/tcp + JVB udp, db: 3306 from the app hosts only).
+firewall_enabled: true
+
+# Where the repository is deployed on the app host.
+app_dir: /opt/telemedicine
+app_repo_url: https://github.com/yousefwael02/Scalable-Telemedicine-Platform.git
+app_version: main
+
+# ---------------------------------------------------------------------------
+# Public entry point
+# ---------------------------------------------------------------------------
+# Both names must have DNS A records pointing at the app host.
+emr_host: emr.example.com
+meet_host: meet.example.com
+
+# HTTPS with Let's Encrypt certificates (needed for camera/microphone on any
+# host other than localhost). Enabling it means you accept the Let's Encrypt
+# Subscriber Agreement for the e-mail below.
+tls_enabled: true
+letsencrypt_email: ""
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+#   container - MariaDB runs in Docker on the app host (same as local dev)
+#   server    - dedicated MariaDB server from the "db" inventory group
+#   rds       - Amazon RDS for MariaDB/MySQL (endpoint below, from Terraform)
+db_mode: container
+db_port: 3306
+# Only for db_mode "rds": the RDS endpoint hostname, master user and password
+# (put the password in vault.yml, see vault.yml.example).
+rds_endpoint: ""
+rds_master_user: admin
+
+# ---------------------------------------------------------------------------
+# Application
+# ---------------------------------------------------------------------------
+openemr_admin_user: admin
+openemr_db_user: openemr
+jwt_app_id: telemedicine
+jitsi_join_window_before_minutes: 30
+jitsi_join_window_after_minutes: 60
+jvb_port: 10000
+
+# ---------------------------------------------------------------------------
+# Backups (app host): nightly DB dump + OpenEMR documents volume
+# ---------------------------------------------------------------------------
+backup_enabled: true
+backup_dir: /var/backups/telemedicine
+backup_retention_days: 7
+backup_hour: 2
+# S3 bucket (from Terraform) to copy backups to; empty = local only. The EC2
+# instance profile must allow s3:PutObject on it.
+backup_s3_bucket: ""
+backup_s3_prefix: "{{ telemedicine_env }}"
+
+# ---------------------------------------------------------------------------
+# Derived values (normally not changed)
+# ---------------------------------------------------------------------------
+private_ip_effective: "{{ private_ip | default(ansible_default_ipv4.address) }}"
+# Address OpenEMR and emr-init use to reach the database
+db_host_effective: >-
+  {{ {'container': 'mysql',
+      'server': (hostvars[groups['db'][0]]['private_ip_effective'] if groups['db'] | default([]) | length > 0 else ''),
+      'rds': rds_endpoint}[db_mode] }}
+# Addresses the Jitsi video bridge advertises to browsers (public + private)
+jvb_advertise_ips: >-
+  {{ ([public_ip | default(ansible_host), private_ip_effective]
+      | select('match', '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') | unique | join(',')) }}
+public_scheme: "{{ 'https' if tls_enabled | bool else 'http' }}"

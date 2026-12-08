@@ -1,0 +1,9 @@
+---
+backup_dir: /var/backups/telemedicine
+backup_retention_days: 7
+backup_hour: 2
+backup_minute: 15
+backup_s3_bucket: ""
+backup_s3_prefix: production
+backup_mariadb_image: mariadb:11.4
+backup_aws_cli_image: amazon/aws-cli:2.22.35

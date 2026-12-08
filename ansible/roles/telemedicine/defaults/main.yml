@@ -1,0 +1,17 @@
+---
+telemedicine_compose_project: telemedicine
+telemedicine_compose_files:
+  - docker-compose.yml
+  - docker-compose.prod.yml
+# Seconds to wait for OpenEMR's first-run installer + emr-init
+telemedicine_emr_init_timeout: 1500
+telemedicine_jitsi_config_subdirs:
+  - web
+  - transcripts
+  - prosody/config
+  - prosody/prosody-plugins-custom
+  - jicofo
+  - jvb
+  - storage/web
+  - storage/transcripts
+  - tmp/web-load-test

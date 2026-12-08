@@ -1,0 +1,17 @@
+---
+# Installs Docker and deploys the telemedicine stack (nginx, OpenEMR with the
+# Jitsi module, Jitsi Meet, and MariaDB when db_mode is "container").
+# Safe to re-run: use it for updates too (change app_version and run again).
+- name: Gather facts from db hosts
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: Telemedicine application
+  hosts: app
+  become: true
+  roles:
+    - docker
+    - telemedicine
+    - role: backup
+      when: backup_enabled | bool

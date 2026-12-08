@@ -1,0 +1,10 @@
+---
+mariadb_packages:
+  - mariadb-server
+  - mariadb-client
+  - python3-pymysql
+mariadb_socket: /run/mysqld/mysqld.sock
+mariadb_bind_address: 0.0.0.0
+mariadb_innodb_buffer_pool_size: 1G
+mariadb_max_connections: 200
+mariadb_allowed_hosts: []

@@ -108,6 +108,7 @@ docker-compose.yml               full local stack (includes vendor/docker-jitsi-
 services/openemr/                OpenEMR image, Jitsi module, post-install SQL job
 services/nginx/                  reverse proxy for emr.* and meet.*
 scripts/                         env generation, demo data
+ansible/                         server + database configuration and deployment (see ansible/README.md)
 vendor/openemr                   OpenEMR source (submodule, v8_5_0)
 vendor/docker-jitsi-meet         Jitsi Meet Docker setup (submodule, stable-11509-1)
 ```
@@ -119,4 +120,4 @@ vendor/docker-jitsi-meet         Jitsi Meet Docker setup (submodule, stable-1150
 - Joining without a token asks for a login (rejected); a valid token on a different room is refused.
 - Not tested: real camera/microphone media, and connecting from a second device (set `JVB_ADVERTISE_IPS`).
 
-Next steps from the project scope (not done yet): Jenkins pipeline, Kubernetes manifests, Prometheus dashboards, Terraform (EC2, RDS, S3) and Ansible playbooks.
+Next steps from the project scope (not done yet): Jenkins pipeline, Kubernetes manifests, Prometheus dashboards and Terraform (EC2, RDS, S3). Server deployment with Ansible is in [`ansible/`](ansible/README.md).

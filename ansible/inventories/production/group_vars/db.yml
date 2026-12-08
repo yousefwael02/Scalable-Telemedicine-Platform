@@ -1,0 +1,9 @@
+---
+# Dedicated MariaDB server (db_mode: server)
+mariadb_bind_address: 0.0.0.0
+# ~50-70% of the db host's RAM
+mariadb_innodb_buffer_pool_size: 1G
+mariadb_max_connections: 200
+# Hosts allowed to reach MariaDB as db_admin_user / the OpenEMR user and
+# through the firewall. Defaults to the private IPs of the app hosts.
+mariadb_allowed_hosts: "{{ groups['app'] | map('extract', hostvars) | map(attribute='private_ip_effective') | list }}"

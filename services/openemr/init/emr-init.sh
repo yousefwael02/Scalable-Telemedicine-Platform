@@ -4,7 +4,7 @@
 set -eu
 
 mysql() {
-  mariadb -h "$DB_HOST" -u root -p"$MYSQL_ROOT_PASSWORD" "$@"
+  mariadb -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "${DB_ROOT_USER:-root}" -p"$MYSQL_ROOT_PASSWORD" "$@"
 }
 
 echo "emr-init: waiting for the OpenEMR schema..."

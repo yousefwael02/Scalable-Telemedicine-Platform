@@ -1,0 +1,132 @@
+---
+- name: Check required settings
+  ansible.builtin.assert:
+    that:
+      - emr_host | length > 0
+      - meet_host | length > 0
+      - emr_host != meet_host
+      - not (tls_enabled | bool) or letsencrypt_email | length > 0
+      - db_host_effective | trim | length > 0
+    fail_msg: >-
+      Set emr_host and meet_host (two different DNS names) and, with
+      tls_enabled, letsencrypt_email. For db_mode server/rds the database
+      host must be known.
+    quiet: true
+
+- name: Check out the repository
+  ansible.builtin.git:
+    repo: "{{ app_repo_url }}"
+    dest: "{{ app_dir }}"
+    version: "{{ app_version }}"
+    recursive: false
+    force: false
+
+# Only the Jitsi compose files are needed on the server; vendor/openemr (a
+# full OpenEMR source tree) is skipped because the official image is used.
+- name: Check out the docker-jitsi-meet submodule
+  ansible.builtin.command:  # noqa: command-instead-of-module (git module can't init a single shallow submodule)
+    cmd: git submodule update --init --depth 1 vendor/docker-jitsi-meet
+    chdir: "{{ app_dir }}"
+  register: telemedicine_jitsi_submodule
+  changed_when: telemedicine_jitsi_submodule.stdout | length > 0
+
+- name: Create Jitsi configuration directories
+  ansible.builtin.file:
+    path: "{{ app_dir }}/data/jitsi/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ telemedicine_jitsi_config_subdirs }}"
+
+- name: Create the deployment configuration directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}/deploy/nginx"
+    state: directory
+    mode: "0755"
+
+- name: Write the environment file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/.env"
+    mode: "0600"
+  no_log: true
+
+- name: Write the production Compose override
+  ansible.builtin.template:
+    src: docker-compose.prod.yml.j2
+    dest: "{{ app_dir }}/docker-compose.prod.yml"
+    mode: "0644"
+
+- name: Write the nginx configuration
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ app_dir }}/deploy/nginx/default.conf"
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Open web and video ports in the firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - { port: "80", proto: tcp }
+    - { port: "443", proto: tcp }
+    - { port: "{{ jvb_port | string }}", proto: udp }
+  when: firewall_enabled | default(true) | bool
+
+- name: Obtain TLS certificates
+  ansible.builtin.include_tasks: tls.yml
+  when: tls_enabled | bool
+
+- name: Start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    project_name: "{{ telemedicine_compose_project }}"
+    files: "{{ telemedicine_compose_files }}"
+    build: always
+    pull: missing
+    remove_orphans: true
+    state: present
+
+- name: Reload nginx if its configuration changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for OpenEMR to install and emr-init to register the Jitsi module
+  ansible.builtin.command:
+    cmd: "timeout {{ telemedicine_emr_init_timeout }} docker wait {{ telemedicine_compose_project }}-emr-init-1"
+  register: telemedicine_emr_init_wait
+  changed_when: false
+  failed_when: telemedicine_emr_init_wait.rc != 0 or telemedicine_emr_init_wait.stdout | trim != '0'
+
+- name: Check OpenEMR answers through nginx
+  ansible.builtin.command:  # noqa: command-instead-of-module (curl --resolve tests nginx by hostname)
+    cmd: >-
+      curl -sS -o /dev/null -w '%{http_code}' --max-time 20
+      --resolve {{ emr_host }}:{{ 443 if tls_enabled | bool else 80 }}:127.0.0.1
+      {{ public_scheme }}://{{ emr_host }}/interface/login/login.php
+  register: telemedicine_emr_health
+  changed_when: false
+  retries: 20
+  delay: 15
+  until: telemedicine_emr_health.stdout == '200'
+
+- name: Check Jitsi Meet answers through nginx
+  ansible.builtin.command:  # noqa: command-instead-of-module (curl --resolve tests nginx by hostname)
+    cmd: >-
+      curl -sS -o /dev/null -w '%{http_code}' --max-time 20
+      --resolve {{ meet_host }}:{{ 443 if tls_enabled | bool else 80 }}:127.0.0.1
+      {{ public_scheme }}://{{ meet_host }}/
+  register: telemedicine_meet_health
+  changed_when: false
+  retries: 20
+  delay: 15
+  until: telemedicine_meet_health.stdout == '200'
+
+- name: Deployment summary
+  ansible.builtin.debug:
+    msg:
+      - "OpenEMR:        {{ public_scheme }}://{{ emr_host }}  (user {{ openemr_admin_user }}, password in {{ credentials_dir }}/openemr_admin_password)"
+      - "Patient portal: {{ public_scheme }}://{{ emr_host }}/portal"
+      - "Jitsi Meet:     {{ public_scheme }}://{{ meet_host }}  (rooms need a token from OpenEMR)"
+      - "Database:       {{ db_mode }} ({{ db_host_effective }})"
+      - "JVB advertises: {{ jvb_advertise_ips }} udp/{{ jvb_port }}"

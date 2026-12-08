@@ -1,0 +1,27 @@
+---
+# OS baseline for every server: packages, time zone, security updates, SSH
+# hardening, firewall, swap and kernel tuning.
+- name: Base server configuration
+  hosts: app:db
+  become: true
+  pre_tasks:
+    - name: Check the target OS is supported
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == 'Debian'
+        fail_msg: These playbooks support Ubuntu / Debian servers only.
+        quiet: true
+
+    - name: Check the database mode is valid
+      ansible.builtin.assert:
+        that:
+          - db_mode in ['container', 'server', 'rds']
+          - db_mode != 'server' or groups['db'] | default([]) | length > 0
+          - db_mode != 'rds' or (rds_endpoint | length > 0 and rds_master_password | default('') | length > 0)
+        fail_msg: >-
+          db_mode must be container, server (with a host in the db group) or
+          rds (with rds_endpoint and rds_master_password set).
+        quiet: true
+      run_once: true  # noqa: run-once[task]
+  roles:
+    - common

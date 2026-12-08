@@ -1,0 +1,27 @@
+---
+# Creates the demo patient (portal user "demo-patient") and a Video Visit
+# appointment with the admin user starting now. Re-running moves the
+# appointment to the current time.
+#   ansible-playbook seed-demo.yml
+- name: Seed demo data
+  hosts: app
+  become: true
+  tasks:
+    - name: Run scripts/seed-demo.php in the OpenEMR container
+      ansible.builtin.shell:
+        cmd: >-
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml
+          exec -T -e DEMO_PORTAL_PASSWORD openemr php < scripts/seed-demo.php
+        chdir: "{{ app_dir }}"
+      environment:
+        DEMO_PORTAL_PASSWORD: "{{ demo_portal_password }}"
+      register: seed_result
+      changed_when: true
+      no_log: true
+
+    - name: Show how to log in
+      ansible.builtin.debug:
+        msg:
+          - "{{ seed_result.stdout_lines | default([]) }}"
+          - "Portal: {{ public_scheme }}://{{ emr_host }}/portal  user: demo-patient  email: demo.patient@example.com"
+          - "Portal password: {{ credentials_dir }}/demo_portal_password on the controller"

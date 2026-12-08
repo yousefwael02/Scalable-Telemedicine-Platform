@@ -1,0 +1,27 @@
+---
+- name: Install certbot
+  ansible.builtin.apt:
+    name: certbot
+    state: present
+
+# Standalone mode needs port 80, so the containerized nginx is stopped for the
+# few seconds certbot runs. The same hooks are saved in the renewal config and
+# reused by certbot's systemd renewal timer.
+- name: Obtain the Let's Encrypt certificate for both hostnames
+  ansible.builtin.command:
+    cmd: >-
+      certbot certonly --standalone --non-interactive --agree-tos
+      --email {{ letsencrypt_email }}
+      --cert-name {{ emr_host }}
+      -d {{ emr_host }} -d {{ meet_host }}
+      --pre-hook "{{ certbot_compose }} stop nginx || true"
+      --post-hook "{{ certbot_compose }} start nginx || true"
+    creates: "/etc/letsencrypt/live/{{ emr_host }}/fullchain.pem"
+  vars:
+    certbot_compose: "docker compose --project-directory {{ app_dir }} -f {{ app_dir }}/{{ telemedicine_compose_files | join(' -f ' ~ app_dir ~ '/') }}"
+
+- name: Ensure the renewal timer is enabled
+  ansible.builtin.service:
+    name: certbot.timer
+    state: started
+    enabled: true

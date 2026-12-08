@@ -1,0 +1,38 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Nightly backup of the telemedicine platform:
+#   - SQL dump of the "openemr" database
+#   - OpenEMR "sites" volume (patient documents, site config)
+# Kept for {{ backup_retention_days }} days in {{ backup_dir }}{% if backup_s3_bucket %}, and copied to s3://{{ backup_s3_bucket }}/{{ backup_s3_prefix }}/{% endif %}.
+set -euo pipefail
+
+. /etc/telemedicine/backup.env
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+DEST={{ backup_dir }}/$STAMP
+mkdir -p "$DEST"
+echo "$(date -u) backup $STAMP starting"
+
+# The dump runs in a throwaway MariaDB client container on the stack's
+# network, so it reaches the "mysql" container as well as an external host.
+docker run --rm --network {{ telemedicine_compose_project | default('telemedicine') }}_backend \
+  -e MYSQL_PWD="$DB_PASSWORD" {{ backup_mariadb_image }} \
+  mariadb-dump -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
+    --single-transaction --quick --routines --triggers --databases openemr \
+  | gzip > "$DEST/openemr-db.sql.gz"
+
+docker run --rm \
+  -v {{ telemedicine_compose_project | default('telemedicine') }}_openemr-sites:/data:ro \
+  -v "$DEST":/backup \
+  {{ backup_mariadb_image }} tar -czf /backup/openemr-sites.tar.gz -C /data .
+
+chmod -R go-rwx "$DEST"
+{% if backup_s3_bucket %}
+
+# Credentials come from the EC2 instance profile (host network so the
+# container can reach the instance metadata service).
+docker run --rm --network host -v "$DEST":/backup:ro {{ backup_aws_cli_image }} \
+  s3 cp --recursive --only-show-errors /backup "s3://{{ backup_s3_bucket }}/{{ backup_s3_prefix }}/$STAMP/"
+{% endif %}
+
+find {{ backup_dir }} -mindepth 1 -maxdepth 1 -type d -mtime +{{ backup_retention_days }} -exec rm -rf {} +
+echo "$(date -u) backup $STAMP done"

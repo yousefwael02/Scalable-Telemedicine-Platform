@@ -1,0 +1,42 @@
+---
+- name: Create the backup directory
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Create the backup settings directory
+  ansible.builtin.file:
+    path: /etc/telemedicine
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the backup settings (database credentials)
+  ansible.builtin.template:
+    src: backup.env.j2
+    dest: /etc/telemedicine/backup.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install the backup script
+  ansible.builtin.template:
+    src: telemedicine-backup.sh.j2
+    dest: /usr/local/sbin/telemedicine-backup
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Schedule the nightly backup
+  ansible.builtin.cron:
+    name: telemedicine backup
+    user: root
+    hour: "{{ backup_hour }}"
+    minute: "{{ backup_minute }}"
+    job: /usr/local/sbin/telemedicine-backup >> /var/log/telemedicine-backup.log 2>&1
+    cron_file: telemedicine-backup

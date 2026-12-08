@@ -1,0 +1,6 @@
+---
+- name: Reload nginx
+  ansible.builtin.command:
+    cmd: "docker compose -f {{ telemedicine_compose_files | join(' -f ') }} exec -T nginx nginx -s reload"
+    chdir: "{{ app_dir }}"
+  changed_when: true
