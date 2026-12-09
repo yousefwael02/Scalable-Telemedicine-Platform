@@ -1,0 +1,48 @@
+# STEP 5: Ingress (the "receptionist")
+#
+# Until now we used port-forward: a temporary tunnel that only lives while
+# a terminal is open. An Ingress is the permanent way in from the browser:
+# it looks at the ADDRESS the browser asked for and sends it to the right
+# Service. It replaces the nginx container from docker-compose.yml.
+#
+# Two parts work together:
+#   - the Ingress CONTROLLER: the program that receives the traffic
+#     (ingress-nginx, installed once with one command, see the steps)
+#   - this Ingress object: the routing RULES the controller follows
+#
+# meet.localhost (video) was added in step 6.
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: telemedicine
+  namespace: telemedicine
+  # STEP 7: "sticky sessions". When OpenEMR has several copies, each copy
+  # remembers its OWN logged-in users. This cookie makes the Ingress send
+  # each browser back to the SAME copy every time, so nobody gets logged out.
+  annotations:
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/session-cookie-name: telemedicine-route
+spec:
+  ingressClassName: nginx        # which controller should follow these rules
+  rules:
+    - host: emr.localhost        # browser asks for http://emr.localhost ...
+      http:
+        paths:
+          - path: /
+            pathType: Prefix     # ... any page under it ...
+            backend:
+              service:
+                name: openemr    # ... goes to the openemr Service (step 3)
+                port:
+                  number: 80
+    - host: meet.localhost       # the video-call page (step 6)
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: jitsi-web
+                port:
+                  number: 80
