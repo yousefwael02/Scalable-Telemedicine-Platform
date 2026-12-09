@@ -16,6 +16,7 @@ same images, same settings, same `.env` file.
 - [Demo: autoscaling](#demo-autoscaling)
 - [Useful commands](#useful-commands)
 - [Troubleshooting](#troubleshooting)
+- [Tested](#tested)
 - [Clean up](#clean-up)
 
 ---
@@ -26,7 +27,7 @@ same images, same settings, same `.env` file.
 |---|---|
 | **Docker Desktop** with Kubernetes on | Settings → **General** → tick **Use containerd for pulling and storing images**, then Settings → **Kubernetes** → **Create cluster** → **kind**, 1 node |
 | **Git Bash** | All commands below are bash. In VS Code: Terminal → ⌄ next to **+** → Git Bash |
-| The repository with submodules | `git submodule update --init --depth 1 vendor/docker-jitsi-meet` |
+| **Memory** | Give Docker at least 8 GB (Docker Desktop → Settings → Resources) |
 
 Check the cluster is up:
 
@@ -123,6 +124,12 @@ explaining each setting.
   tells browsers on this PC where to send video.
 - **Sticky sessions.** Each OpenEMR copy keeps its own login sessions, so the Ingress
   sends each browser back to the same copy using a cookie.
+- **No `replicas:` in the autoscaled Deployments** (`openemr`, `jitsi-web`). The
+  autoscaler decides how many copies run. A fixed `replicas: 1` in the file would
+  reset it to 1 copy every time the files are re-applied, even under heavy load.
+- **One node, one disk.** All OpenEMR copies share the `openemr-sites` disk. That
+  works here because the cluster has one node; on a multi-node cluster the disk
+  must be shared storage (`ReadWriteMany`, e.g. AWS EFS).
 - **What is not autoscaled:** MariaDB (a database can't simply be copied), prosody and
   jicofo (Jitsi runs one of each), and jvb (each copy needs its own UDP address).
 - **Images are pre-downloaded with Docker.** The kind cluster shares Docker Desktop's
@@ -275,6 +282,24 @@ kubectl -n telemedicine get pods -w
 | A pod is `Pending` | Not enough memory for Docker | Docker Desktop → Settings → Resources: give Docker at least 8 GB |
 
 ---
+
+## Tested
+
+On Docker Desktop with a 1-node kind cluster (Kubernetes 1.36):
+
+- Every manifest passes `kubectl apply --dry-run=server`.
+- All pods reach `Running` (`emr-init` reaches `Completed`); `deploy.sh` re-run on a
+  running cluster finishes with everything ready.
+- OpenEMR installs itself, the login page works at http://emr.localhost, and the Jitsi
+  module and *Video Visit* category are registered.
+- Jitsi: prosody, jicofo and jvb connect to each other (jicofo logs
+  `Added new videobridge`); http://meet.localhost answers.
+- Demo patient and appointment are created with `seed-demo.php`.
+- Autoscaling: under `load-test.sh` OpenEMR went from 1 to 4 copies (CPU 249% of
+  target) and back to 1 after the load stopped. Self-healing: deleted pods are replaced.
+
+Not tested yet: a full video call with camera and microphone through the UDP
+LoadBalancer, and `deploy.sh` on a brand-new empty cluster.
 
 ## Clean up
 

@@ -64,7 +64,7 @@ metadata:
   name: jitsi-web
   namespace: telemedicine
 spec:
-  replicas: 1
+  # no "replicas:": the autoscaler (step 7) decides, 1-3 copies
   selector:
     matchLabels: { app: jitsi-web }
   template:

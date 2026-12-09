@@ -28,7 +28,9 @@ metadata:
   name: openemr
   namespace: telemedicine
 spec:
-  replicas: 1                    # starts with 1 copy; the autoscaler (step 7) adds more
+  # No "replicas:" here on purpose: the autoscaler (step 7) decides how many
+  # copies run (1-4). If this file also said "replicas: 1", every re-apply
+  # would undo the autoscaler's work.
   strategy:
     type: Recreate               # the first start INSTALLS OpenEMR; two pods doing
                                  # that at the same time would break the database

@@ -38,6 +38,14 @@ echo "  $OPENEMR_IMAGE"
 step "3/6 Installing cluster add-ons (ingress-nginx, metrics-server)"
 kubectl apply -f "$INGRESS_NGINX_URL" >/dev/null
 kubectl apply -f "$METRICS_SERVER_URL" >/dev/null
+# Same reason as step 1: download the add-ons' images with Docker too.
+addon_images=$( { kubectl -n ingress-nginx get deploy,job -o jsonpath='{..image}'; echo
+                  kubectl -n kube-system get deploy metrics-server -o jsonpath='{..image}'; } \
+                | tr ' ' '\n' | sort -u )
+for img in $addon_images; do
+  echo "  ${img%@*}"
+  docker pull -q "$img" >/dev/null || echo "  (could not download it now; Kubernetes will retry)"
+done
 # kind's nodes use self-signed certificates: let metrics-server accept them.
 if ! kubectl -n kube-system get deploy metrics-server -o jsonpath='{.spec.template.spec.containers[0].args}' | grep -q kubelet-insecure-tls; then
   kubectl -n kube-system patch deployment metrics-server --type=json \
