@@ -88,6 +88,16 @@ This creates the patient *Demo Patient* (portal user `demo-patient`, email `demo
 
 To schedule your own: create an appointment with category **Video Visit** in the calendar.
 
+## Running on Kubernetes
+
+The same platform runs on Kubernetes (Docker Desktop's kind cluster), with self-healing and autoscaling: OpenEMR grows from 1 to 4 copies under load and shrinks back when it is quiet.
+
+```bash
+bash k8s/deploy.sh        # then open http://emr.localhost and http://meet.localhost
+```
+
+Architecture, step-by-step deployment, the video-visit and autoscaling demos, and troubleshooting are in **[`k8s/README.md`](k8s/README.md)**.
+
 ### Configuration
 
 | Variable (`.env`) | Used by | Purpose |
@@ -109,6 +119,7 @@ services/openemr/                OpenEMR image, Jitsi module, post-install SQL j
 services/nginx/                  reverse proxy for emr.* and meet.*
 scripts/                         env generation, demo data
 ansible/                         server + database configuration and deployment (see ansible/README.md)
+k8s/                             Kubernetes manifests, deploy and load-test scripts (see k8s/README.md)
 vendor/openemr                   OpenEMR source (submodule, v8_5_0)
 vendor/docker-jitsi-meet         Jitsi Meet Docker setup (submodule, stable-11509-1)
 ```
@@ -120,4 +131,4 @@ vendor/docker-jitsi-meet         Jitsi Meet Docker setup (submodule, stable-1150
 - Joining without a token asks for a login (rejected); a valid token on a different room is refused.
 - Not tested: real camera/microphone media, and connecting from a second device (set `JVB_ADVERTISE_IPS`).
 
-Next steps from the project scope (not done yet): Jenkins pipeline, Kubernetes manifests, Prometheus dashboards and Terraform (EC2, RDS, S3). Server deployment with Ansible is in [`ansible/`](ansible/README.md).
+Next steps from the project scope (not done yet): Jenkins pipeline, Prometheus dashboards and Terraform (EC2, RDS, S3). Server deployment with Ansible is in [`ansible/`](ansible/README.md); Kubernetes deployment is in [`k8s/`](k8s/README.md).
