@@ -5,8 +5,8 @@ output "instance_id" {
 }
 
 output "public_ip" {
-  description = "Public IP for SSH and application access"
-  value       = aws_instance.app.public_ip
+  description = "Elastic IP for SSH, DNS records and application access (stays the same across stop/start)"
+  value       = aws_eip.app.public_ip
 }
 
 output "private_ip" {

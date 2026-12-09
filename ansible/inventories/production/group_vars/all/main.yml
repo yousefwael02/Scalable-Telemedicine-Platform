@@ -17,8 +17,9 @@ app_version: main
 # Public entry point
 # ---------------------------------------------------------------------------
 # Both names must have DNS A records pointing at the app host.
-emr_host: emr.example.com
-meet_host: meet.example.com
+# sslip.io resolves <anything>.18-195-139-90.sslip.io to that IP (the Elastic IP).
+emr_host: emr.18-195-139-90.sslip.io
+meet_host: meet.18-195-139-90.sslip.io
 
 # HTTPS with Let's Encrypt certificates (needed for camera/microphone on any
 # host other than localhost). Enabling it means you accept the Let's Encrypt
@@ -58,7 +59,7 @@ backup_retention_days: 7
 backup_hour: 2
 # S3 bucket (from Terraform) to copy backups to; empty = local only. The EC2
 # instance profile must allow s3:PutObject on it.
-backup_s3_bucket: ""
+backup_s3_bucket: "telemedicine-backups-724629566044"
 backup_s3_prefix: "{{ telemedicine_env }}"
 
 # ---------------------------------------------------------------------------
