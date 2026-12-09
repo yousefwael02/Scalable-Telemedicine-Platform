@@ -1,0 +1,184 @@
+# STEP 6: Jitsi (video calls)
+#
+# Jitsi is 4 programs that work as a team:
+#   web     - the video-call web page you open in the browser
+#   prosody - the "chat server" (XMPP) every other part talks through;
+#             it also checks the JWT ticket from OpenEMR
+#   jicofo  - the "conference manager": puts people in the right call
+#   jvb     - the "video bridge": carries the actual audio/video
+#
+# Each one = Deployment (keep 1 running) + Service (a fixed name).
+# Same pattern as steps 2 and 3, just 4 times.
+#
+# Settings: "envFrom" loads EVERY line of your .env (the app-env Secret)
+# as env vars: passwords, JWT secret, AUTH_TYPE=jwt, ENABLE_GUESTS=0...
+# The few "env:" lines below override what must differ on Kubernetes.
+#
+# NEW in this step: video travels over UDP straight to jvb, NOT through
+# the Ingress (Ingress only understands web/HTTP traffic). So jvb gets its
+# own LoadBalancer Service on UDP port 10000, see the bottom of the file.
+
+# ======================================================== prosody (XMPP server)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prosody
+  namespace: telemedicine
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: prosody }
+  template:
+    metadata:
+      labels: { app: prosody }
+    spec:
+      containers:
+        - name: prosody
+          image: ghcr.io/jitsi/prosody:stable-11509-1   # same version as docker-compose
+          envFrom:
+            - secretRef: { name: app-env }              # all of .env
+          env:
+            - name: PUBLIC_URL
+              value: http://meet.localhost
+          ports:
+            - containerPort: 5222   # clients (jicofo, jvb) log in here
+            - containerPort: 5280   # web page talks here (BOSH = XMPP over HTTP)
+            - containerPort: 5347   # internal components
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prosody
+  namespace: telemedicine
+spec:
+  selector: { app: prosody }
+  ports:
+    - { name: client,    port: 5222 }
+    - { name: http,      port: 5280 }
+    - { name: component, port: 5347 }
+---
+# ========================================================= web (the call page)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jitsi-web
+  namespace: telemedicine
+spec:
+  # no "replicas:": the autoscaler (step 7) decides, 1-3 copies
+  selector:
+    matchLabels: { app: jitsi-web }
+  template:
+    metadata:
+      labels: { app: jitsi-web }
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/jitsi/web:stable-11509-1
+          envFrom:
+            - secretRef: { name: app-env }
+          env:
+            - name: PUBLIC_URL
+              value: http://meet.localhost
+            - name: XMPP_SERVER
+              value: prosody
+            # The web container has its own nginx. nginx can't use short
+            # names like "prosody", so we give the FULL Kubernetes name:
+            #   <service>.<namespace>.svc.cluster.local
+            - name: XMPP_BOSH_URL_BASE
+              value: http://prosody.telemedicine.svc.cluster.local:5280
+          ports:
+            - containerPort: 8000   # the web page (plain http)
+          resources:                # step 7: needed for autoscaling
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 256Mi }
+          readinessProbe:
+            tcpSocket: { port: 8000 }
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jitsi-web
+  namespace: telemedicine
+spec:
+  selector: { app: jitsi-web }
+  ports:
+    - port: 80          # other pods / the Ingress use port 80...
+      targetPort: 8000  # ...which goes to the container's port 8000
+---
+# ================================================= jicofo (conference manager)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jicofo
+  namespace: telemedicine
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: jicofo }
+  template:
+    metadata:
+      labels: { app: jicofo }
+    spec:
+      containers:
+        - name: jicofo
+          image: ghcr.io/jitsi/jicofo:stable-11509-1
+          envFrom:
+            - secretRef: { name: app-env }
+          env:
+            - name: XMPP_SERVER
+              value: prosody
+            - name: JICOFO_MAX_MEMORY      # Java memory limit: keep it small
+              value: 512m                  # on a laptop
+---
+# ===================================================== jvb (the video bridge)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jvb
+  namespace: telemedicine
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: jvb }
+  template:
+    metadata:
+      labels: { app: jvb }
+    spec:
+      containers:
+        - name: jvb
+          image: ghcr.io/jitsi/jvb:stable-11509-1
+          envFrom:
+            - secretRef: { name: app-env }
+          env:
+            - name: XMPP_SERVER
+              value: prosody
+            - name: JVB_PORT
+              value: "10000"
+            # The address the BROWSER should send video to. 127.0.0.1 =
+            # "this same PC": fine for testing on your own computer.
+            # (Another device would need your PC's LAN IP here.)
+            - name: JVB_ADVERTISE_IPS
+              value: 127.0.0.1
+            - name: VIDEOBRIDGE_MAX_MEMORY
+              value: 1024m
+          ports:
+            - containerPort: 10000
+              protocol: UDP
+---
+# Video (UDP) can't go through the Ingress, so jvb gets its OWN door.
+# type LoadBalancer = "open this port to the outside". Docker Desktop
+# connects it to port 10000 on your PC (like it did port 80 for the Ingress).
+apiVersion: v1
+kind: Service
+metadata:
+  name: jvb-udp
+  namespace: telemedicine
+spec:
+  type: LoadBalancer
+  selector: { app: jvb }
+  ports:
+    - name: media
+      port: 10000
+      targetPort: 10000
+      protocol: UDP

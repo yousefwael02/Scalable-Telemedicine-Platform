@@ -1,0 +1,59 @@
+# STEP 7: HorizontalPodAutoscaler (HPA)
+#
+# "Horizontal" = more COPIES of a pod (not a bigger pod).
+# Every ~15 seconds the HPA asks metrics-server: "how busy are the pods?"
+#   busier than the target  -> add copies (up to maxReplicas)
+#   quieter than the target -> remove copies (down to minReplicas)
+# Busy = CPU used / CPU requested (the "requests" in steps 3 and 6).
+#
+# Not autoscaled on purpose:
+#   mysql            - a database can't simply be copied (the copies would disagree)
+#   prosody, jicofo  - Jitsi runs exactly one of each
+#   jvb              - every copy needs its own UDP address (a later topic)
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: openemr
+  namespace: telemedicine
+spec:
+  scaleTargetRef:              # WHAT to scale: the openemr Deployment
+    apiVersion: apps/v1
+    kind: Deployment
+    name: openemr
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60   # aim: each copy ~60% of its requested CPU
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60   # wait 1 min of quiet before removing copies
+                                       # (default is 5 min; shorter = easier to watch)
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: jitsi-web
+  namespace: telemedicine
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: jitsi-web
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60

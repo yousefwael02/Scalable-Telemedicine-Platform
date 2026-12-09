@@ -1,0 +1,137 @@
+# STEP 3: OpenEMR (the clinic website)
+#
+# Same 3 building blocks as the database:
+#   1. PVC: a disk for OpenEMR's "sites" folder (its settings + uploaded files)
+#   2. Deployment: keeps the OpenEMR pod running
+#   3. Service: gives it the fixed name "openemr"
+#
+# New in this step:
+#   - env vars read from the Secret (passwords from your .env)
+#   - using our OWN image, built on this PC (telemedicine/openemr:8.5.0-jitsi)
+
+# ---------------------------------------------------------------- 1. the disk
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openemr-sites
+  namespace: telemedicine
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+# ----------------------------------------------------------- 2. the website pod
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openemr
+  namespace: telemedicine
+spec:
+  # No "replicas:" here on purpose: the autoscaler (step 7) decides how many
+  # copies run (1-4). If this file also said "replicas: 1", every re-apply
+  # would undo the autoscaler's work.
+  strategy:
+    type: Recreate               # the first start INSTALLS OpenEMR; two pods doing
+                                 # that at the same time would break the database
+  selector:
+    matchLabels:
+      app: openemr
+  template:
+    metadata:
+      labels:
+        app: openemr
+    spec:
+      # An initContainer runs ONCE, BEFORE the main container starts.
+      # Why we need it: the image ships starter files in its "sites" folder.
+      # Docker Compose copies those into a new empty volume automatically;
+      # Kubernetes does NOT: the empty disk just hides them, and OpenEMR crashes
+      # ("Cannot upgrade - OpenEMR is not configured yet").
+      # So: if the disk is still empty, copy the starter files onto it.
+      initContainers:
+        - name: copy-starter-sites
+          image: telemedicine/openemr:8.5.0-jitsi
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              if [ ! -f /mnt/sites/default/sqlconf.php ]; then
+                echo "empty disk: copying starter files"
+                cp -a /var/www/localhost/htdocs/openemr/sites/. /mnt/sites/
+              else
+                echo "disk already has files: nothing to do"
+              fi
+          volumeMounts:
+            - name: sites
+              mountPath: /mnt/sites     # the same disk, mounted somewhere else
+      containers:
+        - name: openemr
+          image: telemedicine/openemr:8.5.0-jitsi   # our image (official OpenEMR + Jitsi module)
+          imagePullPolicy: IfNotPresent             # use the copy on this PC, don't download it
+          env:
+            # --- where the database is: the Service name from step 2 ---
+            - name: MYSQL_HOST
+              value: mysql
+            # --- passwords: each one is read from the Secret "app-env" ---
+            #     name: = the name OpenEMR expects
+            #     key:  = the line in your .env
+            - name: MYSQL_ROOT_PASS
+              valueFrom: { secretKeyRef: { name: app-env, key: MYSQL_ROOT_PASSWORD } }
+            - name: MYSQL_USER
+              valueFrom: { secretKeyRef: { name: app-env, key: OPENEMR_DB_USER } }
+            - name: MYSQL_PASS
+              valueFrom: { secretKeyRef: { name: app-env, key: OPENEMR_DB_PASSWORD } }
+            - name: OE_USER
+              valueFrom: { secretKeyRef: { name: app-env, key: OPENEMR_ADMIN_USER } }
+            - name: OE_PASS
+              valueFrom: { secretKeyRef: { name: app-env, key: OPENEMR_ADMIN_PASSWORD } }
+            # --- settings for our Jitsi video module ---
+            - name: JITSI_PUBLIC_URL
+              value: http://meet.localhost       # the video address (works after step 5)
+            - name: JITSI_JWT_APP_ID
+              valueFrom: { secretKeyRef: { name: app-env, key: JWT_APP_ID } }
+            - name: JITSI_JWT_APP_SECRET
+              valueFrom: { secretKeyRef: { name: app-env, key: JWT_APP_SECRET } }
+            - name: JITSI_XMPP_DOMAIN
+              value: meet.jitsi
+          ports:
+            - containerPort: 80
+          # STEP 7: how much of the machine this pod needs.
+          #   requests = what it is promised. The autoscaler measures
+          #              "CPU used / CPU requested": 60% of 250m = 150m.
+          #   limits   = the most it may ever use.
+          # (1000m CPU = 1 full CPU core; Mi/Gi = memory)
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits:   { cpu: "1",  memory: 1Gi }
+          # Ready = the website answers. The FIRST start installs OpenEMR
+          # (5-10 minutes), so READY stays 0/1 until that is finished.
+          # (No "liveness" probe on purpose: it would restart the pod in the
+          # middle of the long install.)
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          volumeMounts:
+            - name: sites
+              mountPath: /var/www/localhost/htdocs/openemr/sites
+      volumes:
+        - name: sites
+          persistentVolumeClaim:
+            claimName: openemr-sites
+---
+# --------------------------------------------------------- 3. the name "openemr"
+apiVersion: v1
+kind: Service
+metadata:
+  name: openemr
+  namespace: telemedicine
+spec:
+  selector:
+    app: openemr
+  ports:
+    - port: 80
+      targetPort: 80

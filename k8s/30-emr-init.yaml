@@ -1,0 +1,42 @@
+# STEP 4: A Job (run once, then stop)
+#
+# A Deployment keeps a pod running FOREVER. A Job runs a pod until it
+# FINISHES successfully, then leaves it as "Completed". That is exactly what
+# "emr-init" is in docker-compose.yml: it waits for OpenEMR to finish
+# installing, then registers our Jitsi module and the "Video Visit"
+# appointment type in the database.
+#
+# Its script files come from a ConfigMap (= settings/files stored in
+# Kubernetes) named "emr-init-scripts". Create it BEFORE this Job with:
+#   kubectl -n telemedicine create configmap emr-init-scripts --from-file=services/openemr/init
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: emr-init
+  namespace: telemedicine
+spec:
+  backoffLimit: 3              # if it fails, retry at most 3 times
+  template:
+    spec:
+      restartPolicy: OnFailure # a Job pod must not restart after it succeeds
+      containers:
+        - name: emr-init
+          image: mariadb:11.4  # only used for its "mariadb" command-line client
+          command: ['sh', '/init/emr-init.sh']
+          env:
+            - name: DB_HOST
+              value: mysql                          # the database Service (step 2)
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: app-env, key: MYSQL_ROOT_PASSWORD } }
+            - name: OPENEMR_ADMIN_USER
+              valueFrom: { secretKeyRef: { name: app-env, key: OPENEMR_ADMIN_USER } }
+            - name: PORTAL_URL
+              value: http://emr.localhost/portal    # works after step 5
+          volumeMounts:
+            - name: scripts
+              mountPath: /init                      # each file in the ConfigMap appears here
+      volumes:
+        - name: scripts
+          configMap:
+            name: emr-init-scripts

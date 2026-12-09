@@ -1,0 +1,17 @@
+# STEP 1: Namespace
+#
+# A namespace is a "folder" inside Kubernetes. Everything for this project
+# (database, OpenEMR, Jitsi...) goes into the "telemedicine" folder, so it
+# stays separate from anything else in the cluster and is easy to delete:
+#   kubectl delete namespace telemedicine   <- removes the whole project
+#
+# Every Kubernetes file has the same 4 top-level parts:
+#   apiVersion: which version of the Kubernetes API understands this object
+#   kind:       what type of object it is (Namespace, Deployment, Service...)
+#   metadata:   its name (and labels)
+#   spec:       what you want it to look like (a Namespace needs no spec)
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: telemedicine
