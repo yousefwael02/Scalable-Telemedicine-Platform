@@ -5,6 +5,11 @@ telemedicine_compose_files:
   - docker-compose.prod.yml
 # Seconds to wait for OpenEMR's first-run installer + emr-init
 telemedicine_emr_init_timeout: 1500
+# The Jitsi images run as uid/gid 1000, so their bind-mounted folders must be
+# owned by 1000 (prosody refuses to start if /var/lib/prosody isn't writable).
+# Docker Desktop hides this locally; a Linux server does not.
+telemedicine_jitsi_uid: 1000
+telemedicine_jitsi_gid: 1000
 telemedicine_jitsi_config_subdirs:
   - web
   - transcripts
@@ -13,5 +18,6 @@ telemedicine_jitsi_config_subdirs:
   - jicofo
   - jvb
   - storage/web
+  - storage/prosody
   - storage/transcripts
   - tmp/web-load-test

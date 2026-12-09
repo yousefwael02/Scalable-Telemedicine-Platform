@@ -37,3 +37,19 @@ resource "aws_instance" "app" {
     Role        = "application"
   }
 }
+
+# Fixed public IP for the application server. Without it the public IP
+# changes every time the instance is stopped and started, which breaks the
+# DNS records for emr/meet and the address Jitsi advertises for video.
+resource "aws_eip" "app" {
+  domain   = "vpc"
+  instance = aws_instance.app.id
+
+  # The VPC needs its internet gateway before an Elastic IP can be attached.
+  depends_on = [aws_internet_gateway.main]
+
+  tags = {
+    Name        = "${var.project_name}-${var.environment}-app-eip"
+    Environment = var.environment
+  }
+}

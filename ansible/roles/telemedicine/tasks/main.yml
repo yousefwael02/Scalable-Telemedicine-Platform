@@ -34,6 +34,8 @@
   ansible.builtin.file:
     path: "{{ app_dir }}/data/jitsi/{{ item }}"
     state: directory
+    owner: "{{ telemedicine_jitsi_uid }}"
+    group: "{{ telemedicine_jitsi_gid }}"
     mode: "0755"
   loop: "{{ telemedicine_jitsi_config_subdirs }}"
 
