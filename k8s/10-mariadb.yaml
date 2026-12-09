@@ -1,0 +1,81 @@
+# STEP 2: The database (MariaDB)
+#
+# This one file holds 3 objects, separated by "---":
+#   1. PersistentVolumeClaim (PVC): a disk that survives when the pod dies
+#   2. Deployment: "keep 1 MariaDB pod running, restart it if it crashes"
+#   3. Service: a fixed name, "mysql", that other pods use to reach the database
+#
+# It is the same container as the "mysql" service in docker-compose.yml.
+
+# ---------------------------------------------------------------- 1. the disk
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-data
+  namespace: telemedicine
+spec:
+  accessModes: [ReadWriteOnce]   # only one machine (node) can use it at a time
+  resources:
+    requests:
+      storage: 5Gi               # how big a disk we ask for
+---
+# ---------------------------------------------------------- 2. the database pod
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: telemedicine
+spec:
+  replicas: 1                    # a database must have exactly 1 copy here
+  strategy:
+    type: Recreate               # on update: stop the old pod BEFORE starting the new
+                                 # one (two databases on one disk would break it)
+  selector:
+    matchLabels:
+      app: mysql                 # "this Deployment owns the pods labelled app=mysql"
+  template:                      # the recipe for each pod:
+    metadata:
+      labels:
+        app: mysql               # must match the selector above
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:11.4
+          args: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_general_ci']
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:            # read the password from the Secret
+                  name: app-env          # made from your .env file (see README)
+                  key: MYSQL_ROOT_PASSWORD
+          ports:
+            - containerPort: 3306
+          # Readiness probe = the Compose "healthcheck". Until this passes,
+          # Kubernetes sends no traffic to the pod and shows it as 0/1 READY.
+          readinessProbe:
+            exec:
+              command: ['healthcheck.sh', '--connect', '--innodb_initialized']
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql  # where MariaDB keeps its files
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mysql-data        # the disk from part 1
+---
+# ------------------------------------------------------- 3. the name "mysql"
+# Pods get a new IP address every time they restart. A Service gives them
+# a name that never changes: other pods just connect to "mysql:3306".
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: telemedicine
+spec:
+  selector:
+    app: mysql                   # send traffic to pods with this label
+  ports:
+    - port: 3306
+      targetPort: 3306
