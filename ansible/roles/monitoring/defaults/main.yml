@@ -1,0 +1,7 @@
+---
+# Prometheus + cAdvisor + Grafana from monitoring/docker-compose.yml in the
+# checked-out repository. All ports bind to 127.0.0.1 on the server; reach
+# Grafana with an SSH tunnel: ssh -L 3000:127.0.0.1:3000 ubuntu@<host>
+monitoring_compose_project: telemedicine-monitoring
+monitoring_dir: "{{ app_dir }}/monitoring"
+monitoring_cadvisor_image: gcr.io/cadvisor/cadvisor:v0.55.1
