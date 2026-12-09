@@ -76,3 +76,6 @@ jvb_advertise_ips: >-
   {{ ([public_ip | default(ansible_host), private_ip_effective]
       | select('match', '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') | unique | join(',')) }}
 public_scheme: "{{ 'https' if tls_enabled | bool else 'http' }}"
+
+# Prometheus + Grafana (monitoring/ in the repo), bound to 127.0.0.1 only.
+monitoring_enabled: true

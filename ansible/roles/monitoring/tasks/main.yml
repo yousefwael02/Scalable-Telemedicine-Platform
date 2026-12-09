@@ -1,0 +1,57 @@
+---
+- name: Write the monitoring environment file (Grafana admin password)
+  ansible.builtin.copy:
+    dest: "{{ monitoring_dir }}/.env"
+    content: "GRAFANA_ADMIN_PASSWORD={{ grafana_admin_password }}\n"
+    mode: "0600"
+  no_log: true
+
+# - JVB already publishes 127.0.0.1:8080 on the app host. Prometheus scrapes
+#   cAdvisor over the monitoring network, so cAdvisor needs no host port.
+# - Docker 29 stores images with the containerd snapshotter; cAdvisor before
+#   v0.54 can't map containers there and reports only the host total.
+- name: Write the monitoring Compose override
+  ansible.builtin.copy:
+    dest: "{{ monitoring_dir }}/docker-compose.override.prod.yml"
+    content: |
+      services:
+        cadvisor:
+          image: {{ monitoring_cadvisor_image }}
+          ports: !reset []
+    mode: "0644"
+
+- name: Start the monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    project_name: "{{ monitoring_compose_project }}"
+    files:
+      - docker-compose.yml
+      - docker-compose.override.prod.yml
+    pull: missing
+    remove_orphans: true
+    state: present
+
+- name: Check Prometheus is ready
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:9090/-/ready
+  register: monitoring_prometheus_health
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: monitoring_prometheus_health.stdout == '200'
+
+- name: Check Grafana is healthy
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3000/api/health
+  register: monitoring_grafana_health
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: monitoring_grafana_health.stdout == '200'
+
+- name: Monitoring summary
+  ansible.builtin.debug:
+    msg:
+      - "Grafana:    ssh -L 3000:127.0.0.1:3000 {{ ansible_user }}@{{ ansible_host }}  then http://localhost:3000"
+      - "            (user admin, password in {{ credentials_dir }}/grafana_admin_password)"
+      - "Prometheus: ssh -L 9090:127.0.0.1:9090 {{ ansible_user }}@{{ ansible_host }}  then http://localhost:9090"

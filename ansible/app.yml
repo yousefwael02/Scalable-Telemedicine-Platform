@@ -15,3 +15,5 @@
     - telemedicine
     - role: backup
       when: backup_enabled | bool
+    - role: monitoring
+      when: monitoring_enabled | default(true) | bool

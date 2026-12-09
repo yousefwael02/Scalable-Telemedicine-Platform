@@ -84,6 +84,24 @@ volume to `/var/backups/telemedicine/<timestamp>/`, keeping 7 days. With
 `backup_s3_bucket` set, each backup is also copied to S3 using the EC2 instance
 profile (the role needs `s3:PutObject` on the bucket).
 
+## Monitoring
+
+With `monitoring_enabled` (the default), `app.yml` also starts
+`monitoring/docker-compose.yml` (Prometheus, cAdvisor, Grafana) on the app
+host. Its ports bind to 127.0.0.1 only; reach Grafana through an SSH tunnel:
+
+```bash
+ssh -i ~/.ssh/telemedicine.pem -L 3000:127.0.0.1:3000 ubuntu@<app host>
+# then open http://localhost:3000 (user admin,
+# password in credentials/<env>/grafana_admin_password)
+```
+
+Use `-L 9090:127.0.0.1:9090` for Prometheus. On the server the role overrides
+two cAdvisor settings: it drops the host port (JVB already uses 8080), and it
+uses `monitoring_cadvisor_image` (v0.55.1). Docker 29 stores images with the
+containerd snapshotter, and older cAdvisor releases can't see any containers
+there.
+
 ## Notes
 
 - The server checks out only the `vendor/docker-jitsi-meet` submodule; the
