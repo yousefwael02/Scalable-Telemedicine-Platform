@@ -1,0 +1,43 @@
+
+---
+telemedicine_env: development
+server_timezone: UTC
+firewall_enabled: true
+app_dir: /opt/telemedicine
+app_repo_url: https://github.com/yousefwael02/Scalable-Telemedicine-Platform.git
+app_version: main
+
+emr_host: emr.example.com
+meet_host: meet.example.com
+
+tls_enabled: false
+letsencrypt_email: ""
+
+db_mode: container
+db_port: 3306
+rds_endpoint: ""
+rds_master_user: admin
+openemr_admin_user: admin
+openemr_db_user: openemr
+jwt_app_id: telemedicine
+
+jitsi_join_window_before_minutes: 30
+jitsi_join_window_after_minutes: 60
+jvb_port: 10000
+
+backup_enabled: false
+backup_dir: /var/backups/telemedicine
+backup_retention_days: 7
+backup_hour: 2
+backup_s3_bucket: ""
+backup_s3_prefix: "{{ telemedicine_env }}"
+
+private_ip_effective: "{{ private_ip | default(ansible_default_ipv4.address) }}"
+db_host_effective: >-
+  {{ {'container': 'mysql',
+      'server': (hostvars[groups['db'][0]]['private_ip_effective'] if groups['db'] | default([]) | length > 0 else ''),
+      'rds': rds_endpoint}[db_mode] }}
+jvb_advertise_ips: >-
+  {{ ([public_ip | default(ansible_host), private_ip_effective]
+      | select('match', '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') | unique | join(',')) }}
+public_scheme: "{{ 'https' if tls_enabled | bool else 'http' }}"

@@ -1,0 +1,6 @@
+
+---
+mariadb_bind_address: 0.0.0.0
+mariadb_innodb_buffer_pool_size: 1G
+mariadb_max_connections: 200
+mariadb_allowed_hosts: "{{ groups['app'] | map('extract', hostvars) | map(attribute='private_ip_effective') | list }}"
